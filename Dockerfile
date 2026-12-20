@@ -4,7 +4,7 @@ ENV HOME=/home/dsh \
     DSH_HOME=/home/dsh/.dsh \
     NODE_ENV=production
 
-RUN useradd -m -u 1000 dsh \
+RUN useradd -m -u 1001 dsh \
  && npm i -g @deepseek-ai/dsh@0.3.0-rc.2 --no-audit --no-fund
 
 COPY profile /home/dsh/profile-template/qqbot
