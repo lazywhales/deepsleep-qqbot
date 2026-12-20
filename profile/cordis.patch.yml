@@ -4,7 +4,7 @@
     appId: '1906750276'
     appSecret: '__QQBOT_APP_SECRET__'
     access:
-      c2cMode: open
+      c2cMode: allowlist
       c2cAllow:
       - 5B7DC1BD96CE32B9AE2E93D8D6BC1D31
     requireMention: false
