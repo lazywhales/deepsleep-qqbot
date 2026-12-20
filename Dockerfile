@@ -4,7 +4,10 @@ ENV HOME=/home/dsh \
     DSH_HOME=/home/dsh/.dsh \
     NODE_ENV=production
 
-RUN useradd -m -u 1001 dsh \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 python3-pip \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -m -u 1001 dsh \
  && npm i -g @deepseek-ai/dsh@0.3.0-rc.2 --no-audit --no-fund
 
 COPY profile /home/dsh/profile-template/qqbot
