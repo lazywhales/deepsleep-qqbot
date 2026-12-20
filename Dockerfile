@@ -1,0 +1,20 @@
+FROM node:24.22.3-bookworm-slim
+
+ENV HOME=/home/dsh \
+    DSH_HOME=/home/dsh/.dsh \
+    NODE_ENV=production
+
+RUN useradd -m -u 1000 dsh \
+ && npm i -g @deepseek-ai/dsh@0.3.0-rc.2 --no-audit --no-fund
+
+COPY profile /home/dsh/profile-template/qqbot
+RUN cd /home/dsh/profile-template/qqbot \
+ && npm install --omit=dev --no-audit --no-fund
+
+COPY overlay/lib /home/dsh/profile-template/qqbot/node_modules/@tencent-connect/dsh-qqbot/lib
+COPY health.mjs start.sh /app/
+RUN chmod +x /app/start.sh && chown -R dsh:dsh /home/dsh /app
+
+WORKDIR /home/dsh
+EXPOSE 7860
+CMD ["/app/start.sh"]

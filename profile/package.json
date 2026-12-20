@@ -1,0 +1,15 @@
+{
+  "name": "dsh-profile-qqbot",
+  "private": true,
+  "dependencies": {
+    "@tencent-connect/dsh-qqbot": "^0.5.6"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@tencent-connect/dsh-qqbot"
+      ]
+    }
+  }
+}
