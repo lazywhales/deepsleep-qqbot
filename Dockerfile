@@ -15,6 +15,7 @@ RUN cd /home/dsh/profile-template/qqbot \
  && npm install --omit=dev --no-audit --no-fund
 
 COPY overlay/lib /home/dsh/profile-template/qqbot/node_modules/@tencent-connect/dsh-qqbot/lib
+COPY AGENTS.md /home/dsh/AGENTS.md
 COPY health.mjs start.sh /app/
 RUN chmod +x /app/start.sh && chown -R dsh:dsh /home/dsh /app
 
