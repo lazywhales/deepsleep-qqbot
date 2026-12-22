@@ -16,6 +16,8 @@ RUN cd /home/dsh/profile-template/qqbot \
 
 COPY overlay/lib /home/dsh/profile-template/qqbot/node_modules/@tencent-connect/dsh-qqbot/lib
 COPY AGENTS.md /home/dsh/AGENTS.md
+COPY AGENTS.md /home/dsh/.dsh/AGENTS.md
+COPY AGENTS.md /home/dsh/.dsh-qqbot/workspace/AGENTS.md
 COPY health.mjs start.sh /app/
 RUN chmod +x /app/start.sh && chown -R dsh:dsh /home/dsh /app
 
