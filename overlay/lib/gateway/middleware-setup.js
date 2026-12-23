@@ -69,6 +69,14 @@ export function setupMiddlewares(bot, config, manager, logger) {
     // 7. 三层限流（sender / group / global）
     bot.use(limit);
     // 8. 斜杠命令（在 concurrencyGuard 之前，命令匹配后不排队直接响应）
+    const commandList = buildCommandList({ manager, config, logger });
+    const commandNames = new Set();
+    for (const command of commandList) {
+        const names = Array.isArray(command.name) ? command.name : [command.name];
+        for (const n of names)
+            if (n)
+                commandNames.add(String(n).toLowerCase());
+    }
     // 8.0 可配置指令前缀（默认英文句点）：手表没有 / 键，用前缀等价改写为斜杠命令；
     //     同一前缀下也接受审批文本指令（仅当该会话确有 pending 审批时）。
     const prefix = String(config.commandPrefix ?? '.').trim() || '.';
@@ -89,6 +97,12 @@ export function setupMiddlewares(bot, config, manager, logger) {
                 ctx.stop('approval-text');
                 return;
             }
+            const word = rest.split(/\s+/)[0].toLowerCase();
+            if (!commandNames.has(word)) {
+                // 不是指令（例如以省略号开头的普通消息），按普通消息处理
+                await next();
+                return;
+            }
             // 等价改写成斜杠命令，交给下面的 slashCommand 处理
             ctx.message.content = '/' + rest;
             await next();
@@ -98,7 +112,7 @@ export function setupMiddlewares(bot, config, manager, logger) {
         // 关闭 autoHelp：help 命令由 qqbot 注册为 /bot-help，
         // 避免 SDK 再自动注册一个无前缀的 /help 造成重复
         autoHelp: false,
-        commands: buildCommandList({ manager, config, logger }),
+        commands: commandList,
     });
     bot.use(slash.middleware);
     bot.use(async (ctx, next) => {
