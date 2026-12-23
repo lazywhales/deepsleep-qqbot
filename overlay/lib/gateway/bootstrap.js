@@ -21,7 +21,10 @@ import { setupMiddlewares } from "./middleware-setup.js";
 import { startMediaCleanup } from "../media/media-cleaner.js";
 import { ensureVisionInputModal, registerDescribeImageTool } from "../media/vision-tool.js";
 import { registerSendFileTool } from "../media/send-file-tool.js";
+import { registerSendEmojiTool } from "../media/emoji-tool.js";
 import { DeliverablesDeliverer } from "../transport/deliverables.js";
+import { redactSecrets } from "../shared/secret-guard.js";
+import { startScheduledGreetings } from "./scheduled-greetings.js";
 /**
  * interaction 统一分发器：按 button_data 的顶层 `t` 判别字段，路由到对应
  * channel（question / approval）。QQ 只有一个 interaction 入口，集中路由
@@ -69,6 +72,27 @@ connection) {
         logger,
     });
     logger.info(`QQBot SDK initialized (UA: ${userAgent})`);
+    // 定时问候（北京时间 07:00 / 22:00）与最近群目标记录
+    const greetings = startScheduledGreetings(ctx, manager, config, logger);
+    // 最近一条入站消息的 sender（文本审批身份校验用）与会话的引用索引
+    const lastSenderBySession = new Map();
+    const msgIdxById = new Map();
+    let quoteSeq = Math.floor(Math.random() * 50000);
+    const nextQuoteSeq = () => {
+        quoteSeq = (quoteSeq + 1) % 60000;
+        return quoteSeq + 1;
+    };
+    // 可选附件服务：每次入站时再取（服务可能晚于本插件 apply 挂载）
+    const inboundServices = {
+        get attachments() {
+            try {
+                return ctx.get('attachments');
+            }
+            catch {
+                return undefined;
+            }
+        },
+    };
     // 状态迁移轨迹：排障时从日志即可还原断线/恢复时间线（设置页展示的连接详情见 connection-status.ts）
     bot.on('connection', (state, previous) => {
         logger.info(`gateway connection: ${previous} → ${state}`);
@@ -78,12 +102,27 @@ connection) {
     // ── 入站：经过中间件链后的消息交给 dsh agent ──
     bot.on('message', async (mCtx) => {
         const msg = mCtx.message;
+        const scope = msg.kind === 'group' ? 'group' : 'c2c';
+        const peerId = scope === 'group' ? (msg.groupOpenid ?? msg.senderId) : msg.senderId;
         // 记录最近 msgId，供无上下文的出站发送（文件发送显式 target、主动推送等）获取被动回复目标
         cacheMsgId(mCtx.replyTarget.scope, mCtx.replyTarget.targetId, mCtx.replyTarget.msgId);
+        if (msg.senderId && peerId) {
+            lastSenderBySession.set(manager.sessionKey(scope, peerId), msg.senderId);
+        }
+        if (msg.messageId && msg.msgIdx) {
+            msgIdxById.set(msg.messageId, msg.msgIdx);
+            if (msgIdxById.size > 500) {
+                const first = msgIdxById.keys().next().value;
+                if (first !== undefined)
+                    msgIdxById.delete(first);
+            }
+        }
+        if (scope === 'group' && peerId)
+            greetings.remember('group', peerId);
         if (config.debug) {
             logger.debug(`← message (post-middleware): ${JSON.stringify(msg, null, 2).slice(0, 500)}`);
         }
-        await handleInbound(mCtx, manager, config, logger, qqInputs);
+        await handleInbound(mCtx, manager, config, logger, qqInputs, inboundServices);
     });
     // ── 出站：dsh session/event → QQ 消息 ──
     // 获取 tools 服务（工具结果结构化展示），可选
@@ -98,9 +137,26 @@ connection) {
     // sendMarkdown 统一做被动回复限额管控：同一 msgId 超限/过期时降级主动推送。
     const replyLimiter = new ReplyLimiter({ limit: 4 });
     const sender = {
-        sendMarkdown: (target, content, opts) => sendResolvedMarkdown(bot, resolveReplyTarget(target, replyLimiter, true), content, opts),
+        sendMarkdown: (target, content, opts) => sendResolvedMarkdown(bot, resolveReplyTarget(target, replyLimiter, true), redactSecrets(String(content)), opts),
         // 纯文本（msg_type 0）：手表端等不支持 Markdown 机器人消息的客户端可正常显示
-        sendText: (target, content) => bot.sendText(resolveReplyTarget(target, replyLimiter, true), content),
+        sendText: (target, content) => {
+            const safe = redactSecrets(String(content));
+            const resolved = resolveReplyTarget(target, replyLimiter, true);
+            // 群聊引用回复：引用索引需要 msg_idx（REFIDX），不是 message_id
+            if (config.quoteReply !== false && resolved.scope === 'group' && resolved.msgId) {
+                const refIdx = msgIdxById.get(resolved.msgId);
+                if (refIdx) {
+                    return bot.send({
+                        target: resolved,
+                        msgType: 0,
+                        content: safe,
+                        messageReference: { message_id: refIdx },
+                        extra: { msg_seq: nextQuoteSeq() },
+                    });
+                }
+            }
+            return bot.sendText(resolved, safe);
+        },
         openStream: (target) => bot.openStream({
             target: {
                 scope: target.scope,
@@ -143,6 +199,7 @@ connection) {
     // ── 审批通道（approval/request → QQ 两按钮审批） ──
     const approvalChannel = new ApprovalChannel(manager, sender, config, logger, turnTracker);
     manager.approvalChannel = approvalChannel;
+    approvalChannel.lastSenderBySession = lastSenderBySession;
     approvalChannel.install(ctx);
     // ── 按钮点击回调（interaction）：统一分发到问答/审批通道 ──
     bot.on('interaction', async (_iCtx, event) => {
@@ -180,6 +237,7 @@ connection) {
     registerDescribeImageTool(ctx, config.vision, logger);
     // ── 附件发送工具注册（qqbot_send_file，发送器见上方 mediaSender） ──
     registerSendFileTool(ctx, mediaSender, manager, config, logger, turnTracker);
+    registerSendEmojiTool(ctx, mediaSender, manager, config, logger, turnTracker);
     // ── 生命周期 ──
     ctx
         .effect(() => {
