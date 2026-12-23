@@ -13,6 +13,7 @@ fi
 umask 077
 printf 'version: 1\nrefs:\n  DEEPSEEK_API_KEY: "%s"\n' "$DEEPSEEK_API_KEY" > "$DSH_HOME/.credentials.yaml"
 sed -i "s|__QQBOT_APP_SECRET__|$QQBOT_APP_SECRET|g" "$DSH_HOME/profiles/qqbot/cordis.patch.yml"
+if [ -n "$GITHUB_TOKEN" ]; then echo "github token: present"; else echo "github token: not set" >&2; fi
 
 node /app/health.mjs &
 exec dsh --profile qqbot
