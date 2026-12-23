@@ -79,7 +79,7 @@ class OutboundRouter {
                 break;
             case 'tool/call':
                 if (record !== undefined)
-                    this.onToolCall(event);
+                    this.onToolCall(event, record, plan);
                 break;
             case 'tool/result':
                 if (record !== undefined)
@@ -179,9 +179,29 @@ class OutboundRouter {
     trackText(sessionId, task) {
         this.pendingText.set(sessionId, task.catch(() => { }));
     }
-    /** 工具调用：仅记录，不发送（避免刷屏，等待结果） */
-    onToolCall(event) {
+    /** 工具调用：记录；按 toolCallVisibility 实时发送一行纯文本状态 */
+    onToolCall(event, record, plan) {
         this.toolCalls.set(event.callId, { name: event.name, args: event.arguments });
+        const visibility = this.config.toolCallVisibility ?? 'off';
+        if (visibility !== 'owner' && visibility !== 'all')
+            return;
+        const target = this.toolCallTarget(visibility, plan, record);
+        if (target === undefined)
+            return;
+        const args = formatCallArgs(event.arguments);
+        const text = `正在调用工具：${event.name}${args ? ' ' + args : ''}`;
+        void this.send(target, text, 'sendToolCall');
+    }
+    /** 工具调用展示目标：all=当前会话；owner=管理员私聊（无 owner 时退回当前会话） */
+    toolCallTarget(visibility, plan, record) {
+        if (visibility === 'all')
+            return plan?.target ?? record?.replyTarget;
+        const owner = this.config.access?.c2cAllow?.[0];
+        if (typeof owner !== 'string' || owner === '')
+            return plan?.target ?? record?.replyTarget;
+        if (plan?.target?.scope === 'c2c' && plan.target.targetId === owner)
+            return plan.target;
+        return { scope: 'c2c', targetId: owner };
     }
     /** 工具结果：错误始终发送，成功结果按开关 */
     onToolResult(record, plan, event) {
@@ -270,6 +290,27 @@ class OutboundRouter {
 }
 function eventTurn(data) {
     return Number.isSafeInteger(data.turn) ? data.turn : undefined;
+}
+/** 工具调用参数预览：单行、截断，避免刷屏（敏感值由发送层统一脱敏） */
+function formatCallArgs(raw) {
+    if (raw === undefined || raw === null)
+        return '';
+    let text;
+    if (typeof raw === 'string') {
+        text = raw;
+    }
+    else {
+        try {
+            text = JSON.stringify(raw);
+        }
+        catch {
+            text = String(raw);
+        }
+    }
+    text = text.replace(/\s+/g, ' ').trim();
+    if (text.length > 120)
+        text = `${text.slice(0, 120)}…`;
+    return text;
 }
 /**
  * 回合失败的用户可见文案。
