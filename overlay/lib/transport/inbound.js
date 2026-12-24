@@ -353,21 +353,29 @@ async function buildImageBlocks(msg, state, config, attachments, logger) {
     const downloaded = state.downloadedFiles ?? [];
     const maxBytes = Number(config.vision?.maxBytes ?? 10 * 1024 * 1024);
     const blocks = [];
+    const seen = new Set();
     for (const att of msg.attachments) {
         if (classifyContentType(att.content_type) !== 'image')
             continue;
+        if (blocks.length >= 4)
+            break;
         const file = downloaded.find((d) => d.filename === att.filename);
         if (!file?.localPath)
             continue;
+        if (seen.has(file.localPath))
+            continue;
+        seen.add(file.localPath);
         try {
             const buf = await readFile(file.localPath);
             if (buf.length > maxBytes) {
                 logger.warn(`im-qqbot: image too large for multimodal input (${buf.length} bytes): ${file.localPath}`);
+                console.log(`im-qqbot: image input skipped (too large ${buf.length}B)`);
                 continue;
             }
             const mediaType = sniffImage(buf);
             if (!mediaType) {
                 logger.info(`im-qqbot: image format not accepted as multimodal input: ${file.localPath}`);
+                console.log(`im-qqbot: image input skipped (unrecognized format ${file.localPath})`);
                 continue;
             }
             const ref = await attachments.saveImage({
@@ -376,10 +384,15 @@ async function buildImageBlocks(msg, state, config, attachments, logger) {
                 name: basename(file.localPath),
             });
             blocks.push({ type: 'image', attachment: ref });
+            console.log(`im-qqbot: image input block ready (${mediaType}, ${buf.length}B)`);
         }
         catch (err) {
             logger.warn(`im-qqbot: image input failed: ${err instanceof Error ? err.message : String(err)}`);
+            console.log(`im-qqbot: image input failed: ${err instanceof Error ? err.message : String(err)}`);
         }
+    }
+    if (blocks.length === 0 && Array.isArray(msg.attachments) && msg.attachments.length > 0) {
+        console.log('im-qqbot: no image blocks built for this message');
     }
     return blocks;
 }
