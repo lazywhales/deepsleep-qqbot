@@ -103,6 +103,15 @@ export function setupMiddlewares(bot, config, manager, logger) {
                 await next();
                 return;
             }
+            // SDK 的 slashCommand 在群聊里强制要求 @bot（不看 requireMention 配置）。
+            // 点前缀本来就是明确的指令写法，这里补上标记，让手表/无 @ 场景也能用。
+            if (ctx.message.kind === 'group') {
+                ctx.message.rawEventType = 'GROUP_AT_MESSAGE_CREATE';
+                const mentions = Array.isArray(ctx.message.mentions) ? ctx.message.mentions : [];
+                if (!mentions.some((m) => m && m.is_you)) {
+                    ctx.message.mentions = [...mentions, { is_you: true }];
+                }
+            }
             // 等价改写成斜杠命令，交给下面的 slashCommand 处理
             ctx.message.content = '/' + rest;
             await next();
