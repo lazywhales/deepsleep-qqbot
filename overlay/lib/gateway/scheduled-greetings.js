@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { PLUGIN_HOME } from '../shared/dirs.js';
 
-const TZ = 'Asia/Shanghai';
 const STATE_FILE = join(PLUGIN_HOME, 'greeting-state.json');
 const SLOTS = [
     {
@@ -90,20 +89,14 @@ export function startScheduledGreetings(ctx, manager, config, logger) {
     };
 
     const tick = async () => {
-        const parts = new Intl.DateTimeFormat('en-GB', {
-            timeZone: TZ,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            hourCycle: 'h23',
-        }).formatToParts(new Date());
-        const val = (type) => parts.find((p) => p.type === type)?.value ?? '';
-        const hour = Number(val('hour'));
-        const minute = Number(val('minute'));
+        // 北京时间固定 UTC+8，直接用 UTC 纪元换算，不依赖运行时的 ICU 时区数据
+        const now = new Date(Date.now() + 8 * 60 * 60 * 1000);
+        const hour = now.getUTCHours();
+        const minute = now.getUTCMinutes();
         const nowMinutes = hour * 60 + minute;
-        const dateKey = `${val('year')}-${val('month')}-${val('day')}`;
+        const month = String(now.getUTCMonth() + 1).padStart(2, '0');
+        const day = String(now.getUTCDate()).padStart(2, '0');
+        const dateKey = `${now.getUTCFullYear()}-${month}-${day}`;
         for (const slot of SLOTS) {
             // 到点后 15 分钟内都算（Render 冷启动/唤醒可能错过整点那一分钟）
             const slotMinutes = slot.hour * 60 + slot.minute;
