@@ -14,7 +14,13 @@ export function debounceMessages(config, logger) {
         const m = ctx.message;
         const scope = m.kind === 'group' ? 'group' : 'c2c';
         const peerId = scope === 'group' ? (m.groupOpenid ?? m.senderId) : m.senderId;
-        return scope && peerId ? `${scope}:${peerId}` : undefined;
+        if (!scope || !peerId)
+            return undefined;
+        // 群聊按发送者分桶：不同人同时说话不合并，避免把 A 的话和 B 的话混成一条、
+        // 引用也错到别人头上。
+        if (scope === 'group' && m.senderId)
+            return `${scope}:${peerId}:${m.senderId}`;
+        return `${scope}:${peerId}`;
     };
 
     const flush = (key) => {
