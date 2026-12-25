@@ -5,6 +5,9 @@ import { classifySessionError } from "../session/errors.js";
 import { classifyContentType, isVoiceContentType, } from "./attachment.js";
 import { clearGroupHistory } from "../features/history-store.js";
 import { ARCHIVED_SESSION_NOTICE, SESSION_BUSY_NOTICE } from "../shared/session-notice.js";
+import { diag } from "../shared/diag.js";
+/** 进程内记录每个会话上次看到的 sessionId，用来发现会话被换掉 */
+const lastSessionIdByKey = new Map();
 // ── 主处理函数 ──
 /**
  * 入站失败时的用户可见提示。
@@ -37,6 +40,10 @@ export async function handleInbound(ctx, manager, config, logger, inputs, servic
         targetId: peerId,
         msgId: msg.messageId,
     };
+    const sessionKey = typeof manager.sessionKey === 'function'
+        ? manager.sessionKey(scope, peerId)
+        : `${scope}:${peerId}`;
+    diag(`inbound key=${sessionKey} msg=${msg.messageId ?? '-'} att=${msg.attachments?.length ?? 0} sessionBefore=${manager.getSessionRecord(scope, peerId)?.sessionId ?? 'none'}`);
     // ── 组装 agentBody（下载结果经 mwState.downloadedFiles 提供） ──
     const agentBody = assembleAgentBody(msg, mwState, scope, logger);
     if (!agentBody)
@@ -49,6 +56,7 @@ export async function handleInbound(ctx, manager, config, logger, inputs, servic
     }
     catch (err) {
         logger.error(`ERROR creating session: ${err instanceof Error ? err.message : String(err)}`);
+        diag(`session error key=${sessionKey}: ${err instanceof Error ? err.message : String(err)}`);
         // 同一会话同一种原因连续失败时只提示一次：用户刚收到过同样的说明，
         // 再刷几条只会淹没有效信息（日志仍然逐条记录）。
         const kind = classifySessionError(err);
@@ -65,11 +73,19 @@ export async function handleInbound(ctx, manager, config, logger, inputs, servic
         }
         return;
     }
+    try {
+        const status = manager.getStatus?.(scope, peerId);
+        diag(`session key=${sessionKey} id=${record.sessionId} messages=${status?.messageCount ?? '?'}`);
+    }
+    catch { /* ignore */ }
     // ── 构建 UserMessage → followup / steer ──
     // 图片直接作为 image block 交给多模态模型（附件服务可用时）；解码失败不影响文本。
     const imageBlocks = config.autoImageInput !== false
         ? await buildImageBlocks(msg, mwState, config, services.attachments, logger)
         : [];
+    if (imageBlocks.length > 0 || (msg.attachments?.length ?? 0) > 0) {
+        diag(`image blocks=${imageBlocks.length} msg=${msg.messageId ?? '-'}`);
+    }
     const content = [...imageBlocks, { type: 'text', text: agentBody }];
     const message = createUserMessage({
         content,
@@ -91,6 +107,15 @@ export async function handleInbound(ctx, manager, config, logger, inputs, servic
     }
     record.agent.followup(message);
     logger.info(`→ followup sent: key=${scope}:${peerId}`);
+    {
+        const prev = lastSessionIdByKey.get(sessionKey);
+        if (prev !== undefined && prev !== record.sessionId) {
+            const note = `SESSION CHANGED key=${sessionKey} ${prev} -> ${record.sessionId}`;
+            diag(note);
+            console.log(`im-qqbot: ${note}`);
+        }
+        lastSessionIdByKey.set(sessionKey, record.sessionId);
+    }
     // 等待 turn 收敛；排队模式下这也是并发守卫释放锁的时机
     try {
         await record.agent.whenIdle();
