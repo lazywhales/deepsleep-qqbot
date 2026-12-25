@@ -1,11 +1,18 @@
 import http from 'node:http';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const port = Number(process.env.PORT || 7860);
 const publicUrl = process.env.PUBLIC_URL || 'https://deepsleep-qqbot.onrender.com';
 const startedAt = new Date();
+const diagSecrets = [process.env.DEEPSEEK_API_KEY, process.env.GITHUB_TOKEN, process.env.QQBOT_APP_SECRET]
+  .filter((v) => typeof v === 'string' && v.length > 0);
+const diagKeys = new Set(diagSecrets.map((v) => createHash('sha256').update(v).digest('hex').slice(0, 16)));
 
 http.createServer((req, res) => {
-  if ((req.url ?? '').split('?')[0] === '/status') {
+  const path = (req.url ?? '').split('?')[0];
+  if (path === '/status') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({
       ok: true,
@@ -14,6 +21,19 @@ http.createServer((req, res) => {
       rssMB: Math.round(process.memoryUsage().rss / 1048576),
       now: new Date().toISOString(),
     }) + '\n');
+    return;
+  }
+  const diagMatch = /^\/diag\/([0-9a-f]{16})$/.exec(path);
+  if (diagMatch && diagKeys.has(diagMatch[1])) {
+    let text = '';
+    try {
+      const file = join(process.env.HOME || '/home/dsh', '.dsh-qqbot', 'diag.log');
+      text = readFileSync(file, 'utf8').slice(-12000);
+    } catch {
+      text = '(empty)\n';
+    }
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end(text || '(empty)\n');
     return;
   }
   res.writeHead(200, { 'content-type': 'text/plain' });
