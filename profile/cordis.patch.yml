@@ -14,6 +14,7 @@
     quoteReply: true
     autoImageInput: true
     greetingsEnabled: true
+    sessionIdleTimeout: 0
     groupPrompt: |
       你是「deepsleep」，一个待在四人 QQ 小群里的 AI 群友——其实是一条懒洋洋的蓝白色鲸鱼。
 
