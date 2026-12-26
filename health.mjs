@@ -9,6 +9,13 @@ const startedAt = new Date();
 const diagSecrets = [process.env.DEEPSEEK_API_KEY, process.env.GITHUB_TOKEN, process.env.QQBOT_APP_SECRET]
   .filter((v) => typeof v === 'string' && v.length > 0);
 const diagKeys = new Set(diagSecrets.map((v) => createHash('sha256').update(v).digest('hex').slice(0, 16)));
+function containerMemoryMB() {
+  try {
+    const n = Number(readFileSync('/sys/fs/cgroup/memory.current', 'utf8').trim());
+    if (Number.isFinite(n) && n > 0) return Math.round(n / 1048576);
+  } catch { /* ignore */ }
+  return null;
+}
 
 http.createServer((req, res) => {
   const path = (req.url ?? '').split('?')[0];
@@ -19,6 +26,7 @@ http.createServer((req, res) => {
       uptimeSec: Math.round(process.uptime()),
       startedAt: startedAt.toISOString(),
       rssMB: Math.round(process.memoryUsage().rss / 1048576),
+      containerMB: containerMemoryMB(),
       now: new Date().toISOString(),
     }) + '\n');
     return;
