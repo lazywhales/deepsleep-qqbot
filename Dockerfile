@@ -5,7 +5,7 @@ ENV HOME=/home/dsh \
     NODE_ENV=production
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 python3-pip python3-pil python3-numpy fonts-dejavu-core \
+ && apt-get install -y --no-install-recommends python3 python3-pip python3-pil python3-numpy fonts-dejavu-core ffmpeg \
  && rm -rf /var/lib/apt/lists/* \
  && useradd -m -u 1001 dsh \
  && npm i -g @deepseek-ai/dsh@0.3.0-rc.2 --no-audit --no-fund
