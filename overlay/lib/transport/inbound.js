@@ -6,6 +6,7 @@ import { classifyContentType, isVoiceContentType, } from "./attachment.js";
 import { clearGroupHistory } from "../features/history-store.js";
 import { ARCHIVED_SESSION_NOTICE, SESSION_BUSY_NOTICE } from "../shared/session-notice.js";
 import { diag } from "../shared/diag.js";
+import { transcribeVoiceAttachments } from "./voice-asr.js";
 /** 进程内记录每个会话上次看到的 sessionId，用来发现会话被换掉 */
 const lastSessionIdByKey = new Map();
 // ── 主处理函数 ──
@@ -44,6 +45,7 @@ export async function handleInbound(ctx, manager, config, logger, inputs, servic
         ? manager.sessionKey(scope, peerId)
         : `${scope}:${peerId}`;
     diag(`inbound key=${sessionKey} msg=${msg.messageId ?? '-'} sender=${msg.senderId ?? '?'} att=${msg.attachments?.length ?? 0} sessionBefore=${manager.getSessionRecord(scope, peerId)?.sessionId ?? 'none'}`);
+    await transcribeVoiceAttachments(msg, logger);
     // ── 组装 agentBody（下载结果经 mwState.downloadedFiles 提供） ──
     const agentBody = assembleAgentBody(msg, mwState, scope, logger);
     if (!agentBody)
