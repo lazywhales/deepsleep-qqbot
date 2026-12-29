@@ -43,7 +43,7 @@ export async function handleInbound(ctx, manager, config, logger, inputs, servic
     const sessionKey = typeof manager.sessionKey === 'function'
         ? manager.sessionKey(scope, peerId)
         : `${scope}:${peerId}`;
-    diag(`inbound key=${sessionKey} msg=${msg.messageId ?? '-'} att=${msg.attachments?.length ?? 0} sessionBefore=${manager.getSessionRecord(scope, peerId)?.sessionId ?? 'none'}`);
+    diag(`inbound key=${sessionKey} msg=${msg.messageId ?? '-'} sender=${msg.senderId ?? '?'} att=${msg.attachments?.length ?? 0} sessionBefore=${manager.getSessionRecord(scope, peerId)?.sessionId ?? 'none'}`);
     // ── 组装 agentBody（下载结果经 mwState.downloadedFiles 提供） ──
     const agentBody = assembleAgentBody(msg, mwState, scope, logger);
     if (!agentBody)
