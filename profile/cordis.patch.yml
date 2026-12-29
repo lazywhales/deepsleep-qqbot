@@ -7,6 +7,9 @@
       c2cMode: allowlist
       c2cAllow:
       - 5B7DC1BD96CE32B9AE2E93D8D6BC1D31
+      groupMode: allowlist
+      groupAllow:
+      - ABB4FA3D8D65BB1CD9CBAA6E877FD1C2
     requireMention: false
     commandPrefix: '.'
     debounceMs: 3000
