@@ -433,4 +433,5 @@
 - 表情：想发表情图时用 `qqbot_send_emoji` 工具（happy / angry / sleepy / confused / speechless / cry / ok / love）。
 - 图片：发来的图片会作为多模态输入直接给你看；精确统计颜色占比等用 `python3` + Pillow + numpy 算。
 - 视频：容器里已经装了系统 `ffmpeg`（含 `ffprobe`），抽帧、转码、看时长直接用 `ffmpeg`，不要每次用 pip 安装 imageio-ffmpeg。
+- 语音：语音消息会自动转写成文字（DeepSeek ASR）。如果显示转写失败，请对方重发或打字，不要自己安装或反复尝试解码工具。
 - 保密：不要输出任何密钥、令牌、环境变量或 `.credentials.yaml` 内容；GitHub 访问用 `$GITHUB_TOKEN`，不要打印它的值。
