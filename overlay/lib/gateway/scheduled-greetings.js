@@ -22,6 +22,16 @@ const SLOTS = [
         prompt: '现在是北京时间晚上 10 点。快睡觉了，给大家打个招呼吧（直接发出来，不要沉默）。',
     },
 ];
+/** 一次性特殊日程（北京时间）；date 为空的每天触发 */
+const SPECIAL_SLOTS = [
+    {
+        id: 'newyear-2027',
+        date: '2027-01-01',
+        hour: 0,
+        minute: 0,
+        prompt: '现在是北京时间 2027 年 1 月 1 日零点。新年到了，在群里发一条新年快乐之类的问候吧（直接发出来，不要沉默）。',
+    },
+];
 
 function loadState(logger) {
     try {
@@ -69,6 +79,9 @@ export function startScheduledGreetings(ctx, manager, config, logger) {
             }
         }
         catch { /* ignore */ }
+        // 兜底：群白名单里的第一个群就是定时问候的投递目标
+        if (Array.isArray(config.access?.groupAllow) && config.access.groupAllow[0])
+            return config.access.groupAllow[0];
         return undefined;
     };
 
@@ -97,7 +110,9 @@ export function startScheduledGreetings(ctx, manager, config, logger) {
         const month = String(now.getUTCMonth() + 1).padStart(2, '0');
         const day = String(now.getUTCDate()).padStart(2, '0');
         const dateKey = `${now.getUTCFullYear()}-${month}-${day}`;
-        for (const slot of SLOTS) {
+        for (const slot of [...SLOTS, ...SPECIAL_SLOTS]) {
+            if (slot.date !== undefined && slot.date !== dateKey)
+                continue;
             // 到点后 15 分钟内都算（Render 冷启动/唤醒可能错过整点那一分钟）
             const slotMinutes = slot.hour * 60 + slot.minute;
             if (nowMinutes < slotMinutes || nowMinutes - slotMinutes >= 15)
